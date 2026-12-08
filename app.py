@@ -66,7 +66,7 @@ limiter = Limiter(
     key_func=get_remote_address,
     app=app,
     storage_uri=os.getenv("RATELIMIT_STORAGE_URI", "memory://"),
-    default_limits=["200 per hour"],c
+    default_limits=["200 per hour"]
 )
 
 CSP_POLICY = {
