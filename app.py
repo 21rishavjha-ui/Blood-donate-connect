@@ -564,8 +564,14 @@ def get_kpis():
         eligible_count = 0
         for d in donors:
             last_dt = d.get("lastDonationDate")
-            if not last_dt or (today - date.fromisoformat(last_dt)).days >= COOLDOWN_DAYS:
+            if not last_dt:
                 eligible_count += 1
+            else:
+                try:
+                    if (today - date.fromisoformat(str(last_dt)[:10])).days >= COOLDOWN_DAYS:
+                        eligible_count += 1
+                except ValueError:
+                    eligible_count += 1
         bank_count = len(list(firestore_db.collection("blood_banks").stream()))
         return jsonify(
             {
