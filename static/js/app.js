@@ -28,7 +28,7 @@ window.BDC.app = (() => {
 
   async function init() {
     window.BDC.router.init();
-    await Promise.all([
+    await Promise.allSettled([
       window.BDC.sos.init(),
       hydrateKpis(),
       window.BDC.donors.init(),
