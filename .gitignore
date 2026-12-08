@@ -1,0 +1,28 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Python Virtual Environment & Bytecode
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Local SQLite Databases
+*.db
+*.sqlite
+*.sqlite3
+
+# OS / Editor Artifacts
+.DS_Store
+.vscode/
+.idea/
+firebase-key.json
+
+.env
+firebase-key.json
+.venv/
+*.db
+__pycache__/
