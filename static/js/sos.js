@@ -215,8 +215,12 @@ window.BDC.sos = (() => {
   }
 
   async function init() {
-    const activeSos = await window.BDC.api.getActiveSos();
-    renderTicker(activeSos);
+    try {
+      const activeSos = await window.BDC.api.getActiveSos();
+      renderTicker(activeSos);
+    } catch (err) {
+      console.info('No active SOS request right now.');
+    }
 
     document.getElementById('copy-whatsapp-btn')?.addEventListener('click', copyWhatsAppAlert);
     document.getElementById('ticker-broadcast-btn')?.addEventListener('click', openModal);
