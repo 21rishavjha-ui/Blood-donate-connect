@@ -394,7 +394,7 @@ def seed_firestore_if_empty():
         print("[Blood Donate Connect] Seeded 4 blood banks into Cloud Firestore.")
 
     donors_ref = firestore_db.collection("donors")
-    if len(list(donors_ref.limit(1).stream())) == 0:
+    if False and len(list(donors_ref.limit(1).stream())) == 0:
         for idx, (name, age, bg, loc, phone, verified, last_dt) in enumerate(SEED_DONORS, start=1):
             doc_id = f"D-{idx:03d}"
             donors_ref.document(doc_id).set(
