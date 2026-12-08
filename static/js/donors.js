@@ -189,7 +189,7 @@ window.BDC.donors = (() => {
           title="Donor is in 90-day recovery cooldown"
           class="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 text-slate-400 border border-slate-200 text-xs font-semibold cursor-not-allowed"
         >
-          Unavailable
+          Request Blood
         </button>
       `;
 
@@ -344,6 +344,103 @@ window.BDC.donors = (() => {
     render();
   }
 
+  let selectedRequestDonor = null;
+
+  function openRequestModal(donor) {
+    selectedRequestDonor = donor;
+    const modal = document.getElementById('request-blood-modal');
+    const form = document.getElementById('request-blood-form');
+    const dispatchPanel = document.getElementById('req-dispatch-panel');
+    const donorNameEl = document.getElementById('req-donor-name');
+    const bloodSelect = document.getElementById('req-blood-group');
+
+    if (!modal) return;
+    if (donorNameEl) donorNameEl.textContent = donor.name;
+    if (bloodSelect) bloodSelect.value = donor.bloodGroup;
+    form?.classList.remove('hidden');
+    dispatchPanel?.classList.add('hidden');
+    modal.classList.remove('hidden');
+    modal.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('overflow-hidden');
+  }
+
+  function closeRequestModal() {
+    const modal = document.getElementById('request-blood-modal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('overflow-hidden');
+    selectedRequestDonor = null;
+  }
+
+  async function handleRequestSubmit(event) {
+    event.preventDefault();
+    if (!selectedRequestDonor) return;
+
+    const form = event.currentTarget;
+    const patientName = String(document.getElementById('req-patient-name')?.value || '').trim();
+    const bloodGroup = String(document.getElementById('req-blood-group')?.value || selectedRequestDonor.bloodGroup);
+    const units = Math.min(6, Math.max(1, Number(document.getElementById('req-units')?.value || 1)));
+    const hospital = String(document.getElementById('req-hospital')?.value || '').trim();
+    const urgency = String(document.getElementById('req-urgency')?.value || 'Critical - Within 2 Hours');
+    const contact = String(document.getElementById('req-contact')?.value || '').trim();
+
+    if (!patientName || !hospital || !contact) {
+      window.BDC.sos.showToast('Please fill in Patient Name, Hospital, and Requester Contact.', 'error');
+      return;
+    }
+
+    try {
+      const [savedSos, donorContact] = await Promise.all([
+        window.BDC.api.broadcastSos({
+          patientName,
+          bloodGroup,
+          units,
+          hospital,
+          urgency,
+          contact,
+        }),
+        window.BDC.api.getDonorContact(selectedRequestDonor.id),
+      ]);
+
+      // Update live ticker with the saved emergency request
+      const tickerEl = document.getElementById('sos-ticker-message');
+      if (tickerEl && savedSos?.message) {
+        tickerEl.textContent = savedSos.message;
+      }
+
+      const donorPhone = donorContact.rawDigits10 || String(donorContact.phone || '').replace(/\D/g, '').slice(-10);
+      const urgencyLabel = urgency.startsWith('Critical') ? 'CRITICAL' : 'URGENT';
+      const formattedMessage = [
+        `Hi ${selectedRequestDonor.name},`,
+        `*${urgencyLabel} BLOOD REQUEST — Blood Donate Connect*`,
+        `Patient: ${patientName}`,
+        `Blood Group Needed: ${bloodGroup}`,
+        `Units: ${units}`,
+        `Hospital: ${hospital}`,
+        `Requester Contact: ${contact}`,
+        'Please let us know if you can donate immediately.',
+      ].join('\n');
+
+      const encodedMessage = encodeURIComponent(formattedMessage);
+      const waHref = `https://wa.me/91${donorPhone}?text=${encodedMessage}`;
+      const smsHref = `sms:+91${donorPhone}?body=${encodedMessage}`;
+
+      const waLink = document.getElementById('req-whatsapp-link');
+      const smsLink = document.getElementById('req-sms-link');
+      if (waLink) waLink.href = waHref;
+      if (smsLink) smsLink.href = smsHref;
+
+      form.classList.add('hidden');
+      document.getElementById('req-dispatch-panel')?.classList.remove('hidden');
+      form.reset();
+
+      window.BDC.sos.showToast('Request saved to Firestore! Choose WhatsApp or SMS to notify the donor.', 'sos');
+    } catch (err) {
+      window.BDC.sos.showToast(err.message || 'Unable to save blood request', 'error');
+    }
+  }
+
   function bindEvents() {
     document.getElementById('filter-blood-group')?.addEventListener('change', (e) => {
       state.recipientGroup = e.target.value;
@@ -376,16 +473,19 @@ window.BDC.donors = (() => {
 
     document.getElementById('reset-filters-btn')?.addEventListener('click', resetFilters);
 
+    document.getElementById('req-modal-close')?.addEventListener('click', closeRequestModal);
+    document.getElementById('req-modal-cancel')?.addEventListener('click', closeRequestModal);
+    document.getElementById('req-modal-backdrop')?.addEventListener('click', closeRequestModal);
+    document.getElementById('req-dispatch-done')?.addEventListener('click', closeRequestModal);
+    document.getElementById('request-blood-form')?.addEventListener('submit', handleRequestSubmit);
+
     document.getElementById('donor-grid')?.addEventListener('click', async (e) => {
       const reqBtn = e.target.closest('[data-action="request-blood"]');
       if (reqBtn) {
         const donorId = reqBtn.getAttribute('data-donor-id');
         const donor = allDonors.find((d) => d.id === donorId);
         if (donor) {
-          window.BDC.sos.showToast(
-            `Blood request dispatched to ${donor.name} (${donor.bloodGroup}, ${donor.locality})`,
-            'sos'
-          );
+          openRequestModal(donor);
         }
         return;
       }

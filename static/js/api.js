@@ -80,6 +80,20 @@ window.BDC.api = (() => {
     return request(`/donors/${encodeURIComponent(donorId)}/contact`);
   }
 
+  function sendEmailOtp(email) {
+    return request('/send-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    });
+  }
+
+  function verifyEmailOtp(email, otp) {
+    return request('/verify-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email, otp }),
+    });
+  }
+
   function addDonor(payload) {
     return request('/donors/register', {
       method: 'POST',
@@ -121,6 +135,8 @@ window.BDC.api = (() => {
     getActiveSos,
     getDonors,
     getDonorContact,
+    sendEmailOtp,
+    verifyEmailOtp,
     addDonor,
     getBloodBanks,
     getAdminSession,

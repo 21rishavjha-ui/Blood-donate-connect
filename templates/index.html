@@ -585,7 +585,7 @@
                 </select>
               </div>
 
-              <!-- Phone Number -->
+              <!-- Phone Number (for WhatsApp / SMS Dispatch) -->
               <div>
                 <label for="reg-phone" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
                   Phone Number <span class="text-[#E11D48]">*</span>
@@ -598,6 +598,60 @@
                   placeholder="+91 98450 12345"
                   class="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-rose-500/25 focus:border-[#E11D48] transition"
                 />
+              </div>
+
+              <!-- Email Address + OTP Verification -->
+              <div class="sm:col-span-2">
+                <div class="flex items-center justify-between gap-2 mb-1.5">
+                  <label for="reg-email" class="block text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Email Address <span class="text-[#E11D48]">*</span>
+                  </label>
+                  <span
+                    id="reg-email-verified-badge"
+                    class="hidden inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-50 text-[#0D9488] border border-teal-200"
+                  >
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <path fill-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zm4.28 7.47a.75.75 0 0 0-1.06-1.06l-4.47 4.47-1.97-1.97a.75.75 0 1 0-1.06 1.06l2.5 2.5a.75.75 0 0 0 1.06 0l5-5z" clip-rule="evenodd" />
+                    </svg>
+                    Email Verified
+                  </span>
+                </div>
+                <div class="flex flex-col sm:flex-row gap-2.5">
+                  <input
+                    id="reg-email"
+                    name="email"
+                    type="email"
+                    required
+                    placeholder="donor@example.com"
+                    class="flex-1 px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-rose-500/25 focus:border-[#E11D48] transition"
+                  />
+                  <button
+                    id="reg-send-otp-btn"
+                    type="button"
+                    class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer shrink-0"
+                  >
+                    Send OTP
+                  </button>
+                </div>
+
+                <!-- 6-Digit OTP Input Row (Hidden until OTP sent) -->
+                <div id="reg-otp-row" class="hidden mt-3 flex flex-col sm:flex-row gap-2.5">
+                  <input
+                    id="reg-otp-input"
+                    type="text"
+                    inputmode="numeric"
+                    maxlength="6"
+                    placeholder="Enter 6-digit OTP"
+                    class="flex-1 px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-bold tracking-widest text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-teal-500/25 focus:border-[#0D9488] transition"
+                  />
+                  <button
+                    id="reg-verify-otp-btn"
+                    type="button"
+                    class="px-5 py-2.5 rounded-xl bg-[#0D9488] hover:bg-teal-700 text-white text-xs font-bold transition cursor-pointer shrink-0"
+                  >
+                    Verify OTP
+                  </button>
+                </div>
               </div>
 
               <!-- Locality / Area -->
@@ -661,8 +715,11 @@
                 By registering, you consent to receive emergency blood requests from verified hospitals.
               </p>
               <button
+                id="reg-submit-btn"
                 type="submit"
-                class="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-[#E11D48] hover:bg-rose-700 text-white text-sm font-bold shadow-sm transition cursor-pointer shrink-0"
+                disabled
+                title="Verify your phone number via OTP to complete registration"
+                class="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-[#E11D48] hover:bg-rose-700 text-white text-sm font-bold shadow-sm transition opacity-50 cursor-not-allowed shrink-0"
               >
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
@@ -951,6 +1008,182 @@
               <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
             </svg>
             Copy WhatsApp Alert
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Request Blood Modal (Targeted Donor Dispatch) -->
+  <div
+    id="request-blood-modal"
+    class="hidden fixed inset-0 z-50 flex items-center justify-center p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="req-modal-title"
+    aria-hidden="true"
+  >
+    <div id="req-modal-backdrop" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"></div>
+
+    <div class="relative z-10 w-full max-w-lg bg-white rounded-3xl border border-[#E2E8F0] shadow-2xl p-6 sm:p-7">
+      <div class="flex items-start justify-between gap-4 mb-5">
+        <div>
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-rose-50 text-[#E11D48] border border-rose-200 mb-2">
+            Direct Donor Request
+          </span>
+          <h2 id="req-modal-title" class="text-xl font-extrabold tracking-tight text-[#0F172A]">
+            Request Blood from <span id="req-donor-name" class="text-[#E11D48]">Donor</span>
+          </h2>
+        </div>
+        <button
+          id="req-modal-close"
+          type="button"
+          class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+          aria-label="Close modal"
+        >
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <form id="request-blood-form" class="space-y-4">
+        <div>
+          <label for="req-patient-name" class="block text-xs font-semibold text-slate-700 mb-1.5">Patient Name <span class="text-[#E11D48]">*</span></label>
+          <input
+            id="req-patient-name"
+            name="patientName"
+            type="text"
+            placeholder="e.g. Rajesh Kumar"
+            required
+            class="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-rose-500/30 focus:border-[#E11D48]"
+          />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="req-blood-group" class="block text-xs font-semibold text-slate-700 mb-1.5">Blood Group</label>
+            <select
+              id="req-blood-group"
+              name="bloodGroup"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-rose-500/30 focus:border-[#E11D48]"
+            >
+              <option value="O-">O-</option>
+              <option value="O+">O+</option>
+              <option value="A-">A-</option>
+              <option value="A+">A+</option>
+              <option value="B-">B-</option>
+              <option value="B+">B+</option>
+              <option value="AB-">AB-</option>
+              <option value="AB+">AB+</option>
+            </select>
+          </div>
+          <div>
+            <label for="req-units" class="block text-xs font-semibold text-slate-700 mb-1.5">Units Needed (1–6)</label>
+            <input
+              id="req-units"
+              name="units"
+              type="number"
+              min="1"
+              max="6"
+              value="1"
+              required
+              class="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-rose-500/30 focus:border-[#E11D48]"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label for="req-hospital" class="block text-xs font-semibold text-slate-700 mb-1.5">Hospital Name &amp; Location <span class="text-[#E11D48]">*</span></label>
+          <input
+            id="req-hospital"
+            name="hospital"
+            type="text"
+            placeholder="e.g. Manipal Hospital, KR Puram"
+            required
+            class="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-rose-500/30 focus:border-[#E11D48]"
+          />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="req-urgency" class="block text-xs font-semibold text-slate-700 mb-1.5">Urgency</label>
+            <select
+              id="req-urgency"
+              name="urgency"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-rose-500/30 focus:border-[#E11D48]"
+            >
+              <option value="Critical - Within 2 Hours">Critical</option>
+              <option value="Urgent - Today">Urgent</option>
+            </select>
+          </div>
+          <div>
+            <label for="req-contact" class="block text-xs font-semibold text-slate-700 mb-1.5">Requester Contact <span class="text-[#E11D48]">*</span></label>
+            <input
+              id="req-contact"
+              name="contact"
+              type="tel"
+              placeholder="+91 98450 24444"
+              required
+              class="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-rose-500/30 focus:border-[#E11D48]"
+            />
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2.5 pt-2">
+          <button
+            id="req-modal-cancel"
+            type="button"
+            class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-[#E11D48] hover:bg-rose-700 text-white shadow-sm transition cursor-pointer"
+          >
+            Save &amp; Dispatch Request
+          </button>
+        </div>
+      </form>
+
+      <!-- Direct WhatsApp & SMS Dispatch Links -->
+      <div id="req-dispatch-panel" class="hidden space-y-4">
+        <div class="rounded-2xl border border-teal-200 bg-teal-50/80 p-3.5 text-xs font-semibold text-[#0D9488] flex items-center gap-2">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+            <polyline points="22 4 12 14.01 9 11.01"></polyline>
+          </svg>
+          Request saved to Firestore! Send directly to the donor below:
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <a
+            id="req-whatsapp-link"
+            href="#"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#0D9488] hover:bg-teal-700 text-white text-sm font-bold shadow-xs transition"
+          >
+            Send via WhatsApp
+          </a>
+          <a
+            id="req-sms-link"
+            href="#"
+            class="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold shadow-xs transition"
+          >
+            Send via SMS
+          </a>
+        </div>
+
+        <div class="flex justify-end pt-1">
+          <button
+            id="req-dispatch-done"
+            type="button"
+            class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+          >
+            Close
           </button>
         </div>
       </div>

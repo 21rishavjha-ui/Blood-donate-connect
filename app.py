@@ -2,10 +2,14 @@
 Blood Donate Connect — Hardened Production Flask + Cloud Firestore & Firebase Auth Backend
 """
 from datetime import date, datetime, timedelta
+from email.message import EmailMessage
 from functools import wraps
+import hmac
 import os
 import re
 import secrets
+import smtplib
+import time
 
 from dotenv import load_dotenv
 import firebase_admin
@@ -67,11 +71,28 @@ limiter = Limiter(
 
 CSP_POLICY = {
     "default-src": ["'self'"],
-    "script-src": ["'self'", "'unsafe-inline'", "https://cdn.tailwindcss.com"],
+    "script-src": [
+        "'self'",
+        "'unsafe-inline'",
+        "https://cdn.tailwindcss.com",
+        "https://www.gstatic.com",
+        "https://www.google.com",
+        "https://apis.google.com",
+    ],
     "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
     "font-src": ["'self'", "https://fonts.gstatic.com"],
-    "img-src": ["'self'", "data:"],
-    "connect-src": ["'self'"],
+    "img-src": ["'self'", "data:", "https://www.gstatic.com"],
+    "frame-src": [
+        "'self'",
+        "https://www.google.com",
+        "https://blood-donate-connect.firebaseapp.com",
+    ],
+    "connect-src": [
+        "'self'",
+        "https://*.googleapis.com",
+        "https://*.firebaseio.com",
+        "https://www.google.com",
+    ],
 }
 Talisman(
     app,
@@ -106,6 +127,7 @@ VALID_URGENCIES = ("Critical - Within 2 Hours", "Urgent - Today")
 COOLDOWN_DAYS = 90
 HTML_TAG_RE = re.compile(r"<[^>]*>")
 INDIAN_MOBILE_RE = re.compile(r"^[6-9]\d{9}$")
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 HOSPITAL_EMAIL_MAP = {
     "admin.manipal@blooddonate.in": 1,
@@ -603,11 +625,13 @@ def reveal_donor_contact(donor_ref):
         d = doc.to_dict()
         phone = d.get("phone", "")
         digits = re.sub(r"\D", "", phone)
+        core10 = digits[-10:] if len(digits) >= 10 else digits
         return jsonify(
             {
                 "id": d.get("id", doc.id),
                 "name": d.get("name", ""),
                 "phone": phone,
+                "rawDigits10": core10,
                 "telUri": f"tel:+{digits}" if digits.startswith("91") else f"tel:{digits}",
             }
         )
@@ -627,6 +651,75 @@ def reveal_donor_contact(donor_ref):
             "telUri": f"tel:+{digits}" if digits.startswith("91") else f"tel:{digits}",
         }
     )
+
+
+@app.route("/api/send-otp", methods=["POST"])
+@limiter.limit("5 per minute")
+def send_email_otp():
+    data = request.get_json(silent=True) or {}
+    email = sanitize_text(data.get("email", ""), max_len=160).lower()
+
+    if not EMAIL_RE.match(email):
+        return jsonify({"error": "Please enter a valid email address."}), 400
+
+    smtp_email = os.environ.get("SMTP_EMAIL", "").strip()
+    smtp_password = os.environ.get("SMTP_APP_PASSWORD", "").strip()
+    if not smtp_email or not smtp_password:
+        return jsonify({"error": "Email OTP service is not configured on the server."}), 503
+
+    otp_code = f"{secrets.randbelow(900000) + 100000}"
+    session["otp_data"] = {
+        "email": email,
+        "otp": otp_code,
+        "expires_at": time.time() + 300,  # 5 minutes
+    }
+    session.pop("verified_donor_email", None)
+
+    msg = EmailMessage()
+    msg["Subject"] = "Blood Donate Connect — Your Donor Verification OTP"
+    msg["From"] = smtp_email
+    msg["To"] = email
+    msg.set_content(
+        f"Hello,\n\n"
+        f"Your 6-digit OTP to verify your Blood Donate Connect donor registration is:\n\n"
+        f"    {otp_code}\n\n"
+        f"This code expires in 5 minutes. If you did not request this, please ignore this email.\n"
+    )
+
+    try:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=10) as server:
+            server.login(smtp_email, smtp_password)
+            server.send_message(msg)
+    except Exception:
+        return jsonify({"error": "Failed to send OTP email. Please verify SMTP settings and try again."}), 502
+
+    return jsonify({"sent": True, "message": f"6-digit OTP sent to {email}"})
+
+
+@app.route("/api/verify-otp", methods=["POST"])
+@limiter.limit("10 per minute")
+def verify_email_otp():
+    data = request.get_json(silent=True) or {}
+    email = sanitize_text(data.get("email", ""), max_len=160).lower()
+    otp = sanitize_text(data.get("otp", ""), max_len=6)
+
+    otp_data = session.get("otp_data")
+    if not otp_data:
+        return jsonify({"verified": False, "error": "No OTP found. Please request a new OTP."}), 400
+
+    if time.time() > float(otp_data.get("expires_at", 0)):
+        session.pop("otp_data", None)
+        return jsonify({"verified": False, "error": "OTP has expired. Please request a new one."}), 400
+
+    if otp_data.get("email") != email:
+        return jsonify({"verified": False, "error": "Email does not match the OTP request."}), 400
+
+    if not hmac.compare_digest(str(otp_data.get("otp", "")), otp):
+        return jsonify({"verified": False, "error": "Invalid 6-digit OTP code."}), 400
+
+    session.pop("otp_data", None)
+    session["verified_donor_email"] = email
+    return jsonify({"verified": True})
 
 
 @app.route("/api/donors/register", methods=["POST"])
@@ -653,6 +746,13 @@ def register_donor():
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
 
+    email = sanitize_text(data.get("email", ""), max_len=160).lower()
+    if not EMAIL_RE.match(email):
+        return jsonify({"error": "Please enter a valid email address."}), 400
+
+    if session.get("verified_donor_email") != email:
+        return jsonify({"error": "Email OTP verification is required before registering."}), 400
+
     parsed_date = None
     if last_date_raw:
         try:
@@ -673,11 +773,14 @@ def register_donor():
                 "bloodGroup": blood_group,
                 "locality": locality,
                 "phone": phone,
+                "email": email,
+                "email_verified": True,
                 "verified": True,
                 "lastDonationDate": iso_date,
                 "createdAt": datetime.utcnow().isoformat(),
             }
         )
+        session.pop("verified_donor_email", None)
         return (
             jsonify(
                 {
@@ -687,6 +790,7 @@ def register_donor():
                     "bloodGroup": blood_group,
                     "locality": locality,
                     "maskedPhone": mask_phone(phone),
+                    "email_verified": True,
                     "verified": True,
                     "lastDonationDate": iso_date,
                 }
