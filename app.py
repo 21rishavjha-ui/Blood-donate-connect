@@ -66,7 +66,7 @@ limiter = Limiter(
     key_func=get_remote_address,
     app=app,
     storage_uri=os.getenv("RATELIMIT_STORAGE_URI", "memory://"),
-    default_limits=["200 per hour"],
+    default_limits=["200 per hour"],c
 )
 
 CSP_POLICY = {
@@ -106,13 +106,20 @@ Talisman(
 # ---------------------------------------------------------------------------
 # Firebase Admin SDK & Cloud Firestore Initialization
 # ---------------------------------------------------------------------------
+import json
+
 firestore_db = None
-if os.path.exists(FIREBASE_KEY_PATH):
+cred_json = os.environ.get("FIREBASE_CREDENTIALS_JSON")
+
+if cred_json or os.path.exists(FIREBASE_KEY_PATH):
     if not firebase_admin._apps:
-        cred = credentials.Certificate(FIREBASE_KEY_PATH)
+        if cred_json:
+            cred = credentials.Certificate(json.loads(cred_json))
+        else:
+            cred = credentials.Certificate(FIREBASE_KEY_PATH)
         firebase_admin.initialize_app(cred)
     firestore_db = firestore.client()
-    print("[Blood Donate Connect] Connected to Cloud Firestore via firebase-key.json")
+    print("[Blood Donate Connect] Connected to Cloud Firestore")
 
 VALID_BLOOD_GROUPS = ("A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-")
 VALID_LOCALITIES = (
